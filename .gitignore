@@ -1,0 +1,33 @@
+# Dependencies
+node_modules
+
+# Build outputs
+.next
+out
+tsconfig.tsbuildinfo
+
+# Local SQLite database
+prisma/dev.db
+prisma/dev.db-journal
+prisma/dev.db-shm
+prisma/dev.db-wal
+
+# Environment files (keep .env.example committed)
+.env
+.env.local
+.env.*.local
+
+# User uploads
+public/uploads/*
+!public/uploads/.gitkeep
+
+# Local promo / video assets
+promo/
+promo-v2/
+promo-v3/
+*.mp4
+
+# Logs & OS files
+*.log
+.DS_Store
+Thumbs.db

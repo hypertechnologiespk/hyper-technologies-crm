@@ -1,0 +1,404 @@
+// Hyper Technologies PK CRM — Normalized Relational Schema
+// Developed by hypertechnologiespk
+//
+// Zero-authentication enterprise CRM: employee records represent CRM business
+// personnel (assignees/owners/actors) with no login credentials or auth tables.
+//
+// Local default uses SQLite for zero-config relational persistence.
+// To deploy on PostgreSQL / Supabase / Neon, change provider to "postgresql"
+// and point DATABASE_URL to your PostgreSQL instance.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model Company {
+  id                  String   @id @default(cuid())
+  name                String   @default("Hyper Technologies PK")
+  shortCode           String   @default("HT")
+  logoUrl             String?
+  address             String?
+  city                String?  @default("Karachi")
+  country             String?  @default("Pakistan")
+  phone               String?
+  email               String?
+  website             String?
+  currency            String   @default("PKR")
+  supportedCurrencies String   @default("[\"PKR\",\"USD\",\"AED\",\"GBP\",\"EUR\"]")
+  timezone            String   @default("Asia/Karachi")
+  dateFormat          String   @default("DD MMM YYYY")
+  timeFormat          String   @default("12h")
+  notificationPrefs   String   @default("{\"leadAssigned\":true,\"customerAssigned\":true,\"followUps\":true,\"overdueTasks\":true,\"dealUpdates\":true,\"invoiceDue\":true,\"paymentConfirmations\":true,\"announcements\":true}")
+  profileName         String   @default("Operations Workspace")
+  profileEmail        String   @default("crm@hypertechnologiespk.com")
+  profilePhone        String   @default("+92 300 0000000")
+  profileAvatarUrl    String?
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+}
+
+model Employee {
+  id           String    @id @default(cuid())
+  employeeCode String    @unique
+  fullName     String
+  email        String    @unique
+  phone        String?
+  department   String
+  position     String
+  roleLabel    String    @default("Sales Representative")
+  joiningDate  DateTime  @default(now())
+  status       String    @default("ACTIVE") // ACTIVE | INACTIVE
+  avatarUrl    String?
+  notes        String?
+  deletedAt    DateTime?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  assignedCustomers Customer[]         @relation("CustomerAssignee")
+  ownedLeads        Lead[]             @relation("LeadOwner")
+  assignedDeals     Deal[]             @relation("DealAssignee")
+  assignedTasks     Task[]             @relation("TaskAssignee")
+  notesAuthored     CustomerNote[]     @relation("NoteAuthor")
+  paymentsRecorded  Payment[]          @relation("PaymentRecorder")
+  notifications     Notification[]     @relation("NotificationRecipient")
+  activities        Activity[]         @relation("ActivityActor")
+  stageChanges      DealStageHistory[] @relation("StageChanger")
+  attachments       Attachment[]       @relation("AttachmentUploader")
+
+  @@index([status])
+  @@index([department])
+  @@index([deletedAt])
+}
+
+model Customer {
+  id                 String    @id @default(cuid())
+  customerCode       String    @unique
+  fullName           String
+  companyName        String?
+  email              String?
+  phone              String?
+  altPhone           String?
+  address            String?
+  city               String?
+  country            String    @default("Pakistan")
+  category           String    @default("Enterprise") // Enterprise | Mid-Market | SMB | Government | Individual
+  status             String    @default("ACTIVE") // ACTIVE | INACTIVE | VIP | AT_RISK
+  assignedEmployeeId String?
+  source             String    @default("Direct")
+  notes              String?
+  deletedAt          DateTime?
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+
+  assignedEmployee Employee?      @relation("CustomerAssignee", fields: [assignedEmployeeId], references: [id], onDelete: SetNull)
+  customerNotes    CustomerNote[]
+  deals            Deal[]
+  invoices         Invoice[]
+  tasks            Task[]
+  convertedLeads   Lead[]         @relation("ConvertedLeadCustomer")
+
+  @@index([assignedEmployeeId])
+  @@index([status])
+  @@index([category])
+  @@index([email])
+  @@index([deletedAt])
+  @@index([createdAt])
+}
+
+model CustomerNote {
+  id               String   @id @default(cuid())
+  customerId       String
+  authorEmployeeId String?
+  content          String
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  customer       Customer  @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  authorEmployee Employee? @relation("NoteAuthor", fields: [authorEmployeeId], references: [id], onDelete: SetNull)
+
+  @@index([customerId])
+  @@index([createdAt])
+}
+
+model Lead {
+  id                  String    @id @default(cuid())
+  leadCode            String    @unique
+  fullName            String
+  company             String?
+  email               String?
+  phone               String?
+  source              String    @default("Website") // Website | Referral | LinkedIn | Cold Call | Event | Partner | Email Campaign
+  interestedService   String?
+  estimatedBudget     Float     @default(0)
+  ownerId             String?
+  priority            String    @default("MEDIUM") // LOW | MEDIUM | HIGH | URGENT
+  status              String    @default("NEW") // NEW | CONTACTED | QUALIFIED | PROPOSAL_SENT | NEGOTIATION | CONVERTED | LOST
+  notes               String?
+  nextFollowUpDate    DateTime?
+  convertedCustomerId String?
+  convertedAt         DateTime?
+  deletedAt           DateTime?
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
+
+  owner             Employee? @relation("LeadOwner", fields: [ownerId], references: [id], onDelete: SetNull)
+  convertedCustomer Customer? @relation("ConvertedLeadCustomer", fields: [convertedCustomerId], references: [id], onDelete: SetNull)
+  deals             Deal[]
+  tasks             Task[]
+
+  @@index([ownerId])
+  @@index([status])
+  @@index([source])
+  @@index([priority])
+  @@index([email])
+  @@index([phone])
+  @@index([nextFollowUpDate])
+  @@index([deletedAt])
+  @@index([createdAt])
+}
+
+model PipelineStage {
+  id                 String   @id @default(cuid())
+  key                String   @unique
+  name               String
+  order              Int      @unique
+  defaultProbability Int      @default(10)
+  color              String   @default("#2563EB")
+  isWon              Boolean  @default(false)
+  isLost             Boolean  @default(false)
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  deals       Deal[]
+  fromHistory DealStageHistory[] @relation("StageFrom")
+  toHistory   DealStageHistory[] @relation("StageTo")
+}
+
+model Deal {
+  id                 String    @id @default(cuid())
+  dealCode           String    @unique
+  title              String
+  customerId         String?
+  leadId             String?
+  stageId            String
+  assignedEmployeeId String?
+  expectedRevenue    Float     @default(0)
+  currency           String    @default("PKR")
+  probability        Int       @default(20)
+  closingDate        DateTime?
+  status             String    @default("OPEN") // OPEN | WON | LOST
+  notes              String?
+  deletedAt          DateTime?
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+
+  customer         Customer?          @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  lead             Lead?              @relation(fields: [leadId], references: [id], onDelete: SetNull)
+  stage            PipelineStage      @relation(fields: [stageId], references: [id], onDelete: Restrict)
+  assignedEmployee Employee?          @relation("DealAssignee", fields: [assignedEmployeeId], references: [id], onDelete: SetNull)
+  tasks            Task[]
+  invoices         Invoice[]
+  stageHistory     DealStageHistory[]
+
+  @@index([stageId])
+  @@index([customerId])
+  @@index([assignedEmployeeId])
+  @@index([status])
+  @@index([closingDate])
+  @@index([deletedAt])
+  @@index([createdAt])
+}
+
+model DealStageHistory {
+  id          String   @id @default(cuid())
+  dealId      String
+  fromStageId String?
+  toStageId   String
+  changedById String?
+  note        String?
+  createdAt   DateTime @default(now())
+
+  deal      Deal           @relation(fields: [dealId], references: [id], onDelete: Cascade)
+  fromStage PipelineStage? @relation("StageFrom", fields: [fromStageId], references: [id], onDelete: SetNull)
+  toStage   PipelineStage  @relation("StageTo", fields: [toStageId], references: [id], onDelete: Restrict)
+  changedBy Employee?      @relation("StageChanger", fields: [changedById], references: [id], onDelete: SetNull)
+
+  @@index([dealId])
+  @@index([createdAt])
+}
+
+model Task {
+  id                 String    @id @default(cuid())
+  title              String
+  description        String?
+  assignedEmployeeId String?
+  customerId         String?
+  leadId             String?
+  dealId             String?
+  priority           String    @default("MEDIUM") // LOW | MEDIUM | HIGH | URGENT
+  dueDate            DateTime
+  reminderAt         DateTime?
+  status             String    @default("PENDING") // PENDING | IN_PROGRESS | COMPLETED | OVERDUE
+  completedAt        DateTime?
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+
+  assignedEmployee Employee? @relation("TaskAssignee", fields: [assignedEmployeeId], references: [id], onDelete: SetNull)
+  customer         Customer? @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  lead             Lead?     @relation(fields: [leadId], references: [id], onDelete: SetNull)
+  deal             Deal?     @relation(fields: [dealId], references: [id], onDelete: SetNull)
+
+  @@index([assignedEmployeeId])
+  @@index([customerId])
+  @@index([leadId])
+  @@index([status])
+  @@index([priority])
+  @@index([dueDate])
+}
+
+model Product {
+  id          String    @id @default(cuid())
+  sku         String    @unique
+  name        String
+  description String?
+  category    String    @default("Software")
+  price       Float     @default(0)
+  taxPercent  Float     @default(0)
+  status      String    @default("ACTIVE") // ACTIVE | INACTIVE
+  deletedAt   DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  invoiceItems InvoiceItem[]
+
+  @@index([category])
+  @@index([status])
+  @@index([deletedAt])
+}
+
+model Invoice {
+  id             String    @id @default(cuid())
+  invoiceNumber  String    @unique
+  customerId     String
+  dealId         String?
+  currency       String    @default("PKR")
+  invoiceDate    DateTime  @default(now())
+  dueDate        DateTime
+  subtotal       Float     @default(0)
+  discountAmount Float     @default(0)
+  taxAmount      Float     @default(0)
+  totalAmount    Float     @default(0)
+  paidAmount     Float     @default(0)
+  balanceDue     Float     @default(0)
+  paymentStatus  String    @default("UNPAID") // UNPAID | PARTIALLY_PAID | PAID | OVERDUE | CANCELLED
+  notes          String?
+  deletedAt      DateTime?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  customer Customer      @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  deal     Deal?         @relation(fields: [dealId], references: [id], onDelete: SetNull)
+  items    InvoiceItem[]
+  payments Payment[]
+
+  @@index([customerId])
+  @@index([paymentStatus])
+  @@index([invoiceDate])
+  @@index([dueDate])
+  @@index([deletedAt])
+}
+
+model InvoiceItem {
+  id          String  @id @default(cuid())
+  invoiceId   String
+  productId   String?
+  description String
+  quantity    Float   @default(1)
+  unitPrice   Float   @default(0)
+  taxPercent  Float   @default(0)
+  lineTotal   Float   @default(0)
+
+  invoice Invoice  @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  product Product? @relation(fields: [productId], references: [id], onDelete: SetNull)
+
+  @@index([invoiceId])
+  @@index([productId])
+}
+
+model Payment {
+  id           String   @id @default(cuid())
+  invoiceId    String
+  amount       Float
+  currency     String   @default("PKR")
+  paymentDate  DateTime @default(now())
+  method       String   @default("BANK_TRANSFER") // BANK_TRANSFER | CASH | CHEQUE | ONLINE | CARD
+  reference    String?
+  notes        String?
+  recordedById String?
+  createdAt    DateTime @default(now())
+
+  invoice    Invoice   @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  recordedBy Employee? @relation("PaymentRecorder", fields: [recordedById], references: [id], onDelete: SetNull)
+
+  @@index([invoiceId])
+  @@index([paymentDate])
+}
+
+model Notification {
+  id                  String    @id @default(cuid())
+  type                String    // LEAD_ASSIGNED | CUSTOMER_ASSIGNED | FOLLOW_UP | TASK_OVERDUE | DEAL_UPDATE | INVOICE_DUE | PAYMENT_RECEIVED | ANNOUNCEMENT
+  title               String
+  message             String
+  entityType          String?
+  entityId            String?
+  href                String?
+  recipientEmployeeId String?
+  isRead              Boolean   @default(false)
+  readAt              DateTime?
+  createdAt           DateTime  @default(now())
+
+  recipient Employee? @relation("NotificationRecipient", fields: [recipientEmployeeId], references: [id], onDelete: SetNull)
+
+  @@index([isRead])
+  @@index([type])
+  @@index([createdAt])
+}
+
+model Activity {
+  id              String   @id @default(cuid())
+  actorEmployeeId String?
+  action          String
+  entityType      String
+  entityId        String?
+  entityLabel     String?
+  details         String?
+  createdAt       DateTime @default(now())
+
+  actor Employee? @relation("ActivityActor", fields: [actorEmployeeId], references: [id], onDelete: SetNull)
+
+  @@index([entityType, entityId])
+  @@index([actorEmployeeId])
+  @@index([createdAt])
+}
+
+model Attachment {
+  id           String   @id @default(cuid())
+  entityType   String   // CUSTOMER | LEAD | DEAL | INVOICE
+  entityId     String
+  fileName     String
+  mimeType     String
+  fileSize     Int
+  storagePath  String
+  uploadedById String?
+  createdAt    DateTime @default(now())
+
+  uploadedBy Employee? @relation("AttachmentUploader", fields: [uploadedById], references: [id], onDelete: SetNull)
+
+  @@index([entityType, entityId])
+  @@index([createdAt])
+}
